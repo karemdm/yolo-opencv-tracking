@@ -14,3 +14,6 @@ Thumbs.db
 *.avi
 *.mov
 runs/
+.pytest_cache/
+.coverage
+htmlcov/
