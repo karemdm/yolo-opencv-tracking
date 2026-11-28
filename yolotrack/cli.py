@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Optional, Sequence
 
-from yolotrack.detector import PersonDetector, device_argument
+from yolotrack.detector import PersonDetector, cuda_available, device_argument
 from yolotrack.model import load_model
 from yolotrack.stats import StatsCollector
 from yolotrack.tracking import MultiTracker, TrackingConfig, available_trackers
@@ -219,6 +219,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         output = resolve_output_path(args.input, args.output)
         if args.stats and Path(args.stats).resolve() in (output.resolve(), Path(args.input).resolve()):
             raise VideoError("--stats must be a different file from the input and output videos")
+        if args.device == "cuda" and not cuda_available():
+            raise VideoError("--device cuda was given but CUDA is not available")
         output.parent.mkdir(parents=True, exist_ok=True)
         model = load_model(args.model)
         detector = PersonDetector(model, args.conf, device_argument(args.device))

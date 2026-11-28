@@ -10,6 +10,10 @@ from yolotrack.association import match_detections
 from yolotrack.detector import Detection
 from yolotrack.geometry import Box, is_valid_box
 
+# Boxes thinner or shorter than this never get a tracker: OpenCV's MIL tracker hangs in
+# init() on boxes of a few pixels, and such boxes are too small to follow anyway.
+MIN_TRACK_SIZE = 8
+
 TRACKER_NAMES = ("CSRT", "KCF", "MOSSE", "MIL", "MedianFlow", "TLD", "Boosting")
 
 TrackerFactory = Callable[[], Any]
@@ -132,9 +136,12 @@ class MultiTracker:
             box: The (x, y, w, h) start box.
 
         Returns:
-            The tracker, or None if OpenCV refused to initialise it (a false return
-            value or a ``cv2.error``, e.g. for a box that covers the whole frame).
+            The tracker, or None if the box is smaller than ``MIN_TRACK_SIZE`` on either
+            side or OpenCV refused to initialise it (a false return value or a
+            ``cv2.error``, e.g. for a box that covers the whole frame).
         """
+        if box[2] < MIN_TRACK_SIZE or box[3] < MIN_TRACK_SIZE:
+            return None
         tracker = self.factory()
         try:
             refused = tracker.init(frame, tuple(int(v) for v in box)) is False

@@ -3,6 +3,7 @@
 from typing import Any, NamedTuple, Optional
 
 import numpy as np
+import torch
 
 from yolotrack.geometry import clip_box, xyxy_to_xywh
 
@@ -19,6 +20,15 @@ class Detection(NamedTuple):
 
     box: tuple[int, int, int, int]
     conf: float
+
+
+def cuda_available() -> bool:
+    """Tell whether PyTorch can use a CUDA GPU.
+
+    Returns:
+        True if CUDA is available.
+    """
+    return torch.cuda.is_available()
 
 
 def device_argument(device: str) -> Optional[str]:

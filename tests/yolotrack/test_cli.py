@@ -48,6 +48,7 @@ def calls(monkeypatch, tmp_path) -> Calls:
     monkeypatch.setattr(cli, "load_model", recorder.load_model)
     monkeypatch.setattr(cli, "process_video", recorder.process_video)
     monkeypatch.setattr(cli, "available_trackers", lambda: {"KCF": FakeTracker, "CSRT": FakeTracker})
+    monkeypatch.setattr(cli, "cuda_available", lambda: True)
     return recorder
 
 
@@ -181,3 +182,10 @@ def test_unwritable_stats_path_exits_non_zero_with_a_message(calls, tmp_path, ca
     blocker.write_text("x", encoding="utf-8")
     assert cli.main(["--input", "v.mp4", "--stats", str(blocker / "s.json")]) == 1
     assert "Error:" in capsys.readouterr().err
+
+
+def test_cuda_requested_without_cuda_exits_non_zero_before_loading_the_model(calls, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(cli, "cuda_available", lambda: False)
+    assert cli.main(["--input", "v.mp4", "--device", "cuda"]) == 1
+    assert "CUDA is not available" in capsys.readouterr().err
+    assert calls.model_path == ""

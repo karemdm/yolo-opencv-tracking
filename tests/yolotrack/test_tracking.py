@@ -210,3 +210,20 @@ def test_real_mil_tracker_accepts_the_box_types_used_and_follows_the_square() ->
     tracker.step(moving_square_frame(38), [])
     pred = tracker.tracks[1].pred_bbox
     assert all(isinstance(v, float) for v in pred) and abs(pred[0] - 38) < 10
+
+
+@pytest.mark.parametrize("size", [(7, 20), (20, 7), (1, 1)])
+def test_a_box_below_the_minimum_size_never_gets_a_tracker(size) -> None:
+    factory = Factory()
+    tracker = MultiTracker(factory, TrackingConfig())
+    result = tracker.step(blank_frame(), [Detection((10, 10, *size), 0.9)])
+    assert result.ignored == 1 and result.active == 0 and factory.created == []
+
+
+def test_reinit_on_a_tiny_box_keeps_the_old_tracker() -> None:
+    factory = Factory()
+    tracker = MultiTracker(factory, TrackingConfig(high_thresh=0.1, low_thresh=0.0, match_thresh=0.0))
+    tracker.step(blank_frame(), [Detection((10, 10, 8, 8), 0.9)])
+    first = tracker.tracks[1].tracker
+    result = tracker.step(blank_frame(), [Detection((10, 10, 8, 7), 0.9)])
+    assert result.matched == 1 and tracker.tracks[1].tracker is first and len(factory.created) == 1
