@@ -132,12 +132,15 @@ class MultiTracker:
             box: The (x, y, w, h) start box.
 
         Returns:
-            The tracker, or None if OpenCV refused to initialise it.
+            The tracker, or None if OpenCV refused to initialise it (a false return
+            value or a ``cv2.error``, e.g. for a box that covers the whole frame).
         """
         tracker = self.factory()
-        if tracker.init(frame, tuple(int(v) for v in box)) is False:
+        try:
+            refused = tracker.init(frame, tuple(int(v) for v in box)) is False
+        except cv2.error:
             return None
-        return tracker
+        return None if refused else tracker
 
     def _predict(self, frame: np.ndarray) -> None:
         """Update every tracker on the frame; a failed update keeps the last box.

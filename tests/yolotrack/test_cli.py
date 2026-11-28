@@ -174,3 +174,10 @@ def test_missing_input_exits_non_zero_before_loading_the_model(calls, capsys) ->
     assert cli.main(["--input", "absent.mp4"]) == 1
     assert "not found" in capsys.readouterr().err
     assert calls.model_path == ""
+
+
+def test_unwritable_stats_path_exits_non_zero_with_a_message(calls, tmp_path, capsys) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    assert cli.main(["--input", "v.mp4", "--stats", str(blocker / "s.json")]) == 1
+    assert "Error:" in capsys.readouterr().err

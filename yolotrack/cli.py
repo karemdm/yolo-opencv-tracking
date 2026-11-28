@@ -205,7 +205,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         argv: Arguments (default: ``sys.argv[1:]``).
 
     Returns:
-        The process exit code: 0 on success, 1 on a runtime error (argparse exits 2 itself).
+        The process exit code: 0 on success, 1 on a runtime error such as an unreadable video or
+        an unwritable file (argparse exits 2 itself).
     """
     start_time = time.time()
     parser = build_parser()
@@ -232,15 +233,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         tracker = MultiTracker(available_trackers()[args.tracker], config)
         stats = StatsCollector() if args.stats else None
         frames = process_video(args.input, output, detector, tracker, args.start_frame, args.frames, stats)
-    except VideoError as error:
+        elapsed = time.time() - start_time
+        print(f"Done. {frames} frames saved to {output}")
+        if stats is not None:
+            settings = {**vars(args), "output": str(output)}
+            stats.write(args.stats, settings, elapsed)
+            print(f"Statistics saved to {args.stats}")
+    except (VideoError, OSError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
-
-    elapsed = time.time() - start_time
-    print(f"Done. {frames} frames saved to {output}")
-    if stats is not None:
-        settings = {**vars(args), "output": str(output)}
-        stats.write(args.stats, settings, elapsed)
-        print(f"Statistics saved to {args.stats}")
     print(f"Elapsed time: {format_elapsed(elapsed)}")
     return 0

@@ -1,5 +1,7 @@
 import types
 
+import cv2
+
 from tests.yolotrack.fakes import FakeTracker, blank_frame
 from yolotrack.detector import Detection
 from yolotrack.tracking import MultiTracker, TrackingConfig, available_trackers, find_factory
@@ -160,3 +162,26 @@ def test_tracker_ids_follow_the_best_overlap_not_the_detection_order() -> None:
     result = tracker.step(blank_frame(), [det(4), det(1)])
     ids = {box[0]: track_id for track_id, box in result.associations}
     assert ids == {1: 1, 4: 2}
+
+
+class RaisingTracker(FakeTracker):
+    """Tracker whose init raises cv2.error, as OpenCV does for a box covering the frame."""
+
+    def init(self, frame, box):
+        raise cv2.error("init failed")
+
+
+def test_cv2_error_on_init_ignores_a_new_detection_instead_of_crashing() -> None:
+    tracker = MultiTracker(RaisingTracker, TrackingConfig())
+    result = tracker.step(blank_frame(), [det(10)])
+    assert (result.new_tracks, result.ignored, result.active) == (0, 1, 0)
+
+
+def test_cv2_error_on_reinit_keeps_the_old_tracker() -> None:
+    factory = Factory([(True, (10, 0, 10, 10))])
+    tracker = MultiTracker(factory, TrackingConfig(reinit=True))
+    tracker.step(blank_frame(), [det(10)])
+    first = tracker.tracks[1].tracker
+    tracker.factory = RaisingTracker
+    result = tracker.step(blank_frame(), [det(12)])
+    assert tracker.tracks[1].tracker is first and result.matched == 1
