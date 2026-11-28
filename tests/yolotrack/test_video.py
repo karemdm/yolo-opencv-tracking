@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from tests.yolotrack.fakes import FakeCapture, FakeTracker, FakeWriter, blank_frame
@@ -28,6 +29,13 @@ class Recorder:
     def __call__(self, frame):
         self.calls += 1
         return list(self.detections)
+
+
+class Boom:
+    """Detector that always fails."""
+
+    def __call__(self, frame):
+        raise RuntimeError("model failed")
 
 
 class Harness:
@@ -193,10 +201,6 @@ def test_writer_failure_releases_the_capture() -> None:
 
 
 def test_detector_error_still_releases_everything() -> None:
-    class Boom:
-        def __call__(self, frame):
-            raise RuntimeError("model failed")
-
     harness = Harness(FakeCapture(frames(2)))
     with pytest.raises(RuntimeError):
         run(harness, Boom())
@@ -217,5 +221,31 @@ def test_stats_record_matches_new_tracks_and_active_trackers() -> None:
     assert rows == [(1, 1, 1), (1, 0, 1), (1, 0, 1)]
 
 
-def test_real_capture_and_writer_names_exist() -> None:
-    assert callable(cv2.VideoCapture) and callable(cv2.VideoWriter) and callable(cv2.VideoWriter_fourcc)
+def write_clip(path: Path, count: int, width: int = 64, height: int = 48) -> None:
+    """Write a small synthetic mp4v clip whose frame number is encoded in the brightness."""
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (width, height))
+    for index in range(count):
+        writer.write(np.full((height, width, 3), 20 * index, dtype=np.uint8))
+    writer.release()
+
+
+def test_real_opencv_round_trip_with_start_frame_and_max_frames(tmp_path) -> None:
+    source, target = tmp_path / "in.mp4", tmp_path / "out.mp4"
+    write_clip(source, 8)
+    tracker = MultiTracker(lambda: FakeTracker(), TrackingConfig())
+    stats = StatsCollector()
+    written = process_video(str(source), target, Recorder([]), tracker, start_frame=2, max_frames=4, stats=stats)
+    assert written == 4 and [f["frame"] for f in stats.frames] == [2, 3, 4, 5]
+    out = cv2.VideoCapture(str(target))
+    assert int(out.get(cv2.CAP_PROP_FRAME_COUNT)) == 4
+    assert (int(out.get(cv2.CAP_PROP_FRAME_WIDTH)), int(out.get(cv2.CAP_PROP_FRAME_HEIGHT))) == (64, 48)
+    _, first = out.read()
+    out.release()
+    assert abs(float(first.mean()) - 40.0) < 15  # source frame 2, not frame 0
+
+
+def test_real_opencv_missing_file_is_a_video_error(tmp_path) -> None:
+    tracker = MultiTracker(lambda: FakeTracker(), TrackingConfig())
+    with pytest.raises(VideoError):
+        process_video(str(tmp_path / "nope.mp4"), tmp_path / "o.mp4", Recorder(), tracker)
+    assert not (tmp_path / "o.mp4").exists()

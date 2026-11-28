@@ -1,6 +1,8 @@
 import types
 
 import cv2
+import numpy as np
+import pytest
 
 from tests.yolotrack.fakes import FakeTracker, blank_frame
 from yolotrack.detector import Detection
@@ -185,3 +187,26 @@ def test_cv2_error_on_reinit_keeps_the_old_tracker() -> None:
     tracker.factory = RaisingTracker
     result = tracker.step(blank_frame(), [det(12)])
     assert tracker.tracks[1].tracker is first and result.matched == 1
+
+
+def moving_square_frame(x: int) -> np.ndarray:
+    """A textured frame with a bright square at column ``x``."""
+    rng = np.random.default_rng(0)
+    frame = rng.integers(0, 60, (120, 160, 3), dtype=np.uint8)
+    frame[40:70, x : x + 30] = 255
+    return frame
+
+
+def test_real_mil_tracker_accepts_the_box_types_used_and_follows_the_square() -> None:
+    factory = available_trackers().get("MIL")
+    if factory is None:
+        pytest.skip("this OpenCV build has no MIL tracker")
+    tracker = MultiTracker(factory, TrackingConfig(reinit=True))
+    box = (30, 40, 30, 30)
+    first = tracker.step(moving_square_frame(30), [Detection(box, 0.9)])
+    assert first.associations == [(1, box)]
+    second = tracker.step(moving_square_frame(34), [Detection((34, 40, 30, 30), 0.9)])
+    assert second.associations == [(1, (34, 40, 30, 30))] and second.matched == 1
+    tracker.step(moving_square_frame(38), [])
+    pred = tracker.tracks[1].pred_bbox
+    assert all(isinstance(v, float) for v in pred) and abs(pred[0] - 38) < 10
