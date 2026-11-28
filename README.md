@@ -1,36 +1,63 @@
 # yolo-opencv-tracking
 
-Multi-person tracking in video that combines **YOLOv8 person detection** with **OpenCV single-object trackers** (CSRT, KCF, MIL, …).
+Multi-person tracking in video that combines **YOLOv8 person detection** with **OpenCV single-object trackers** (CSRT, KCF, MIL, ...).
 Each detected person gets its own OpenCV tracker and a numeric ID. Detections are matched to trackers frame by frame using IoU, and the annotated video is written to disk.
 
 ## How it works
 
 For every frame of the input video:
 
-1. **Detect**: YOLOv8 runs on the frame and keeps only the `person` class (COCO class 0).
-2. **Predict**: every active OpenCV tracker is updated and predicts where its person moved.
-3. **Associate**: each detection is compared (IoU) with every tracker prediction.
+```mermaid
+flowchart TD
+    A[Read frame] --> B[YOLO: person detections<br/>above --conf]
+    B --> C[Every tracker predicts its box<br/>update fails: keep last box]
+    C --> D[IoU of every detection<br/>with every prediction]
+    D --> E[Keep pairs that pass the<br/>thresholds, best IoU first]
+    E --> F{Detection<br/>matched?}
+    F -- yes --> G[Tracker keeps its ID<br/>re-initialised on the detection box]
+    F -- no --> H{Confidence >=<br/>--new_track_thresh?}
+    H -- yes --> I[New tracker, new ID]
+    H -- no --> J[Detection ignored]
+    G --> K[Unmatched trackers: lost + 1<br/>remove at --track_buffer]
+    I --> K
+    J --> K
+    K --> L[Draw ID and box of<br/>matched detections]
+    L --> M[Write frame]
+    M --> A
+```
 
-   | Best IoU | Action |
-   |---|---|
-   | ≥ `--track_high_thresh` | strong match: the tracker keeps its ID |
-   | between `--match_thresh` and `--track_high_thresh` | intermediate match: the tracker keeps its ID |
-   | otherwise | a **new** tracker/ID is created if the detection confidence ≥ `--new_track_thresh` |
-
-4. **Clean up**: trackers that go `--track_buffer` frames without a matching detection are removed.
-5. **Draw**: boxes and `ID n` labels of the matched detections are drawn and the frame is written to the output video.
+1. **Detect**: YOLOv8 runs on the frame and keeps only the `person` class (COCO class 0), with confidence at least `--conf`. Boxes are rounded to whole pixels and clipped to the frame; empty boxes are dropped.
+2. **Predict**: every active OpenCV tracker is updated on the frame. If the update fails (or returns an empty box) the tracker's last known box is used.
+3. **Associate**: every detection is scored (IoU) against every tracker prediction. A pair is a match when its IoU is above 0 and either reaches `--track_high_thresh`, or reaches `--track_low_thresh` and exceeds `--match_thresh` (in practice the larger of the two). Matches are taken greedily from the highest IoU down, so the result does not depend on the order of the detections and a tracker is never matched twice.
+4. **Update**: a matched tracker keeps its ID, its box becomes the detection box, and the OpenCV tracker is re-initialised on it (disable with `--no_reinit`). An unmatched detection starts a new tracker and ID if its confidence is at least `--new_track_thresh`; otherwise it is ignored.
+5. **Clean up**: a tracker that goes `--track_buffer` consecutive frames without a match is removed. IDs are never reused.
+6. **Draw**: boxes and `ID n` labels of the matched detections are drawn and the frame is written to the output video.
 
 ## Installation
 
 Requires Python 3.9+.
 
-```bash
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
-source .venv/bin/activate
+Linux or macOS:
 
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+Windows (cmd):
+
+```bat
+python -m venv .venv
+.venv\Scripts\activate.bat
 pip install -r requirements.txt
 ```
 
@@ -43,27 +70,41 @@ The YOLO weights (`yolov8n.pt` by default) are downloaded automatically by Ultra
 python track_objects.py --input path/to/video.mp4
 ```
 
-The output is saved as `<input name>_proc<ext>` (same extension as the input, `mp4v` codec) next to the input video, unless `--output` is given: a file path, or a directory (an existing one, or a path ending with `/`, which is created if needed). If the video reports 0 FPS, 30 FPS is used for the output.
+The output is saved as `NAME_proc.EXT` (same extension as the input, `mp4v` codec) next to the input video, unless `--output` is given: a file path, or a directory (an existing one, or a path ending with `/`, which is created if needed). The output size is the size of the decoded frames, and the frame rate is the input's (30 if the video reports none).
 
 ```bash
-python track_objects.py --input video.mp4 --output results/ --tracker CSRT --model yolov8s.pt
+python track_objects.py --input video.mp4 --output results/ --tracker CSRT --model yolov8s.pt --stats results/stats.json
 ```
+
+The program exits with code 0 on success, 1 when the video cannot be read or written (or the output would overwrite the input), and 2 on invalid arguments.
 
 ### Arguments
 
 | Argument | Default | Description |
 |---|---|---|
-| `--input` | *(required)* | input video |
-| `--output` | `<input>_proc<ext>` next to the input | output video file or directory |
-| `--model` | `yolov8n.pt` | YOLOv8 weights |
+| `--input` | *(required)* | Input video path |
+| `--output` | *(none)* | Output video file or directory; by default NAME_proc.EXT next to the input |
+| `--model` | `yolov8n.pt` | YOLO weights |
+| `--device` | `auto` | Inference device |
+| `--conf` | `0.25` | Minimum detector confidence |
+| `--start_frame` | `0` | First frame to process |
+| `--frames` | *(none)* | Maximum number of frames to process; all by default |
 | `--tracker` | `KCF` | OpenCV tracker type |
-| `--start_frame` | `0` | first frame to process |
-| `--frames` | `3000000` | maximum number of frames to process |
 | `--track_high_thresh` | `0.7` | IoU for a strong match |
-| `--track_low_thresh` | `0.3` | IoU below which a detection is treated as unmatched |
-| `--match_thresh` | `0.3` | IoU for an intermediate match |
-| `--new_track_thresh` | `0.5` | minimum detection confidence to start a new tracker |
-| `--track_buffer` | `30` | frames a tracker may go without a detection before it is removed |
+| `--track_low_thresh` | `0.3` | Minimum IoU for an intermediate match (must not exceed --track_high_thresh) |
+| `--match_thresh` | `0.3` | IoU an intermediate match must exceed |
+| `--new_track_thresh` | `0.5` | Minimum detection confidence to start a new tracker |
+| `--track_buffer` | `30` | Frames without a match after which a tracker is removed |
+| `--no_reinit` | *(flag)* | Do not re-initialise a matched tracker on its detection box |
+| `--stats` | *(none)* | Write per-frame statistics to this JSON file |
+
+Thresholds are in [0, 1], `--track_buffer` and `--frames` are at least 1, `--start_frame` is at least 0, and `--track_low_thresh` must not exceed `--track_high_thresh`.
+`--new_track_thresh` below `--conf` has no effect (the detector never reports weaker detections); a warning is printed.
+`--device auto` lets Ultralytics choose (CUDA when available, otherwise CPU).
+
+### Statistics
+
+`--stats PATH` writes a JSON report with one record per processed frame (`frame`, `detections`, `matched`, `new_tracks`, `ignored`, `active_trackers`) and a `summary` (`frames`, `unique_ids`, mean and max of detections and active trackers per frame, `elapsed_seconds`, and the settings used, with paths reduced to file names).
 
 ### Tracker options
 
@@ -81,15 +122,40 @@ The choices offered by `--tracker` depend on your OpenCV build; trackers that ar
 
 ## Limitations
 
-- Matching uses each OpenCV tracker's own prediction; a matched tracker is not re-initialised on the new detection box, so long tracks can drift.
-- Only boxes matched to a tracker in the current frame are drawn (a tracker that is coasting without a detection is not drawn).
-- Ultralytics prints one log line per frame.
+- Association is greedy by IoU, not a globally optimal (Hungarian) assignment; crowded scenes with many overlapping people can still swap IDs.
+- There is no appearance model: two people who cross can exchange IDs.
+- Only boxes matched to a detection in the current frame are drawn; a tracker that is coasting without a detection is not drawn.
+- A detection that overlaps a tracker too little (below the match thresholds) starts a new ID, so a tracker that drifted away from its person can leave a duplicate ID on that person until the old tracker expires.
+- Re-initialising every matched tracker on every frame costs time with the slower trackers (CSRT); use `--no_reinit` to keep the OpenCV tracker's own state.
+- The output codec is always `mp4v`; the output extension must be one the OpenCV build can write with it.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+python -m pytest --cov=yolotrack --cov-report=term-missing
+```
+
+The tests use synthetic frames and fake models, trackers, captures and writers, so they need no video, no YOLO weights and no inference.
 
 ## Project structure
 
 ```
-track_objects.py   # detection + tracking pipeline and CLI
+track_objects.py        # entry point (same command line as before)
+yolotrack/
+  cli.py                # arguments, validation, exit codes
+  video.py              # capture/writer, seeking, drawing, the frame loop
+  detector.py           # YOLO results to clipped (x, y, w, h) detections
+  model.py              # loads the YOLO weights
+  tracking.py           # OpenCV tracker factory, one tracker per person, per-frame update
+  association.py        # IoU matching rules and greedy assignment
+  geometry.py           # box conversion, clipping, IoU
+  stats.py              # --stats JSON report
+tests/yolotrack/        # one test module per source module (+ fakes.py)
 requirements.txt
+requirements-dev.txt
+pytest.ini
 ```
 
 ## License
