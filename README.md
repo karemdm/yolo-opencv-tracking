@@ -9,20 +9,20 @@ For every frame of the input video:
 
 ```mermaid
 flowchart TD
-    A[Read frame] --> B[YOLO: person detections<br/>above --conf]
-    B --> C[Every tracker predicts its box<br/>update fails: keep last box]
-    C --> D[IoU of every detection<br/>with every prediction]
-    D --> E[Keep pairs that pass the<br/>thresholds, best IoU first]
-    E --> F{Detection<br/>matched?}
-    F -- yes --> G[Tracker keeps its ID<br/>re-initialised on the detection box]
-    F -- no --> H{Confidence >=<br/>--new_track_thresh?}
-    H -- yes --> I[New tracker, new ID]
-    H -- no --> J[Detection ignored]
-    G --> K[Unmatched trackers: lost + 1<br/>remove at --track_buffer]
+    A["Read frame"] --> B["YOLO: person detections<br/>above --conf"]
+    B --> C["Every tracker predicts its box<br/>update fails: keep last box"]
+    C --> D["IoU of every detection<br/>with every prediction"]
+    D --> E["Keep pairs that pass the<br/>thresholds, best IoU first"]
+    E --> F{"Detection<br/>matched?"}
+    F -- yes --> G["Tracker keeps its ID<br/>re-initialised on the detection box"]
+    F -- no --> H{"Confidence >=<br/>--new_track_thresh?"}
+    H -- yes --> I["New tracker, new ID"]
+    H -- no --> J["Detection ignored"]
+    G --> K["Unmatched trackers: lost + 1<br/>remove at --track_buffer"]
     I --> K
     J --> K
-    K --> L[Draw ID and box of<br/>matched detections]
-    L --> M[Write frame]
+    K --> L["Draw ID and box of<br/>matched detections"]
+    L --> M["Write frame"]
     M --> A
 ```
 
@@ -61,7 +61,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-`opencv-contrib-python` is required because CSRT, KCF and the legacy trackers live in the contrib modules. Do not install it together with `opencv-python`.
+`opencv-contrib-python` is required for the legacy trackers (MOSSE, MedianFlow, TLD, Boosting) and, depending on the OpenCV version, CSRT and KCF; builds without it only offer the trackers they contain. Do not install it together with `opencv-python`.
 The YOLO weights (`yolov8n.pt` by default) are downloaded automatically by Ultralytics on first run.
 
 ## Usage
@@ -76,7 +76,7 @@ The output is saved as `NAME_proc.EXT` (same extension as the input, `mp4v` code
 python track_objects.py --input video.mp4 --output results/ --tracker CSRT --model yolov8s.pt --stats results/stats.json
 ```
 
-The program exits with code 0 on success, 1 when the video cannot be read or written (or the output would overwrite the input), and 2 on invalid arguments.
+The program exits with code 0 on success, 1 on a runtime error (the input is missing or unreadable, the output or statistics file cannot be written or would overwrite a video, or the video has no frame to process), and 2 on invalid arguments. `--input` must be a video file; streams, URLs and image sequences are not accepted.
 
 ### Arguments
 
