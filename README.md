@@ -120,6 +120,19 @@ The choices offered by `--tracker` depend on your OpenCV build; trackers that ar
 | **TLD** | long-term, slow (legacy) |
 | **Boosting** | oldest, mainly for comparison (legacy) |
 
+## Results
+
+[`samples/abbey_road_day_20s.mp4`](samples/README.md) (600 frames of a pedestrian crossing) processed with `yolov8n.pt` and the default thresholds; the videos, statistics files and commands are in [`results/`](results/README.md).
+
+| Run | Unique IDs | Detections per frame (mean / max) | Matched per frame (mean) | Active trackers per frame (mean / max) |
+|---|---|---|---|---|
+| KCF | 35 | 11.9 / 17 | 10.9 | 12.8 / 16 |
+| KCF, `--no_reinit` | 42 | 11.9 / 17 | 10.7 | 13.0 / 16 |
+| CSRT | 34 | 11.9 / 17 | 10.9 | 12.9 / 16 |
+| MIL | 34 | 11.9 / 17 | 10.9 | 12.8 / 16 |
+
+Re-initialising matched trackers on their detection keeps them on the person, so fewer detections are left unmatched and start a new ID. In the frames checked across the clip, people standing on the pavement keep the same ID throughout; the rider on the motorbike is not detected.
+
 ## Limitations
 
 - Association is greedy by IoU, not a globally optimal (Hungarian) assignment; crowded scenes with many overlapping people can still swap IDs.
@@ -142,7 +155,7 @@ The tests use synthetic frames and fake models, trackers, captures and writers, 
 ## Project structure
 
 ```
-track_objects.py        # entry point (same command line as before)
+track_objects.py        # entry point
 yolotrack/
   cli.py                # arguments, validation, exit codes
   video.py              # capture/writer, seeking, drawing, the frame loop

@@ -17,3 +17,6 @@ runs/
 .pytest_cache/
 .coverage
 htmlcov/
+# published sample and results
+!samples/*.mp4
+!results/*.mp4
