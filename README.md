@@ -165,6 +165,8 @@ yolotrack/
   association.py        # IoU matching rules and greedy assignment
   geometry.py           # box conversion, clipping, IoU
   stats.py              # --stats JSON report
+samples/                # input clip and its source
+results/                # output videos, --stats JSON and commands
 tests/yolotrack/        # one test module per source module (+ fakes.py)
 requirements.txt
 requirements-dev.txt
