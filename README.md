@@ -3,6 +3,8 @@
 Multi-person tracking in video that combines **YOLOv8 person detection** with **OpenCV single-object trackers** (CSRT, KCF, MIL, ...).
 Each detected person gets its own OpenCV tracker and a numeric ID. Detections are matched to trackers frame by frame using IoU, and the annotated video is written to disk.
 
+![KCF tracking on the Abbey Road crossing: each person keeps a numbered box](docs/assets/demo.gif)
+
 ## How it works
 
 For every frame of the input video:
@@ -165,6 +167,9 @@ yolotrack/
   association.py        # IoU matching rules and greedy assignment
   geometry.py           # box conversion, clipping, IoU
   stats.py              # --stats JSON report
+docs/assets/demo.gif    # demo animation used above
+samples/                # input clip and its source
+results/                # output videos, --stats JSON and commands
 tests/yolotrack/        # one test module per source module (+ fakes.py)
 requirements.txt
 requirements-dev.txt
