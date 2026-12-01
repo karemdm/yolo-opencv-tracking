@@ -39,6 +39,16 @@ def test_conversion_rounds_clips_and_drops_empty_boxes() -> None:
     assert result == [Detection((10, 5, 11, 10), 0.9), Detection((0, 0, 30, 30), 0.6)]
 
 
+def test_conversion_skips_rows_with_non_finite_values() -> None:
+    rows = [
+        [float("nan"), 5.0, 20.0, 15.0, 0.9, 0.0],
+        [10.0, 5.0, float("inf"), 15.0, 0.9, 0.0],
+        [10.0, 5.0, 20.0, 15.0, float("nan"), 0.0],
+        [10.0, 5.0, 20.0, 15.0, 0.7, 0.0],
+    ]
+    assert detections_from_results([FakeResult(rows)], 100, 80) == [Detection((10, 5, 10, 10), 0.7)]
+
+
 def test_conversion_accepts_rows_with_a_track_id_column() -> None:
     rows = [[1.0, 1.0, 11.0, 21.0, 0.7, 3.0, 0.0]]
     assert detections_from_results([FakeResult(rows)], 100, 80) == [Detection((1, 1, 10, 20), 0.7)]

@@ -227,3 +227,19 @@ def test_reinit_on_a_tiny_box_keeps_the_old_tracker() -> None:
     first = tracker.tracks[1].tracker
     result = tracker.step(blank_frame(), [Detection((10, 10, 8, 7), 0.9)])
     assert result.matched == 1 and tracker.tracks[1].tracker is first and len(factory.created) == 1
+
+
+class RaisingUpdateTracker(FakeTracker):
+    """Tracker whose update raises cv2.error."""
+
+    def update(self, frame):
+        raise cv2.error("update failed")
+
+
+def test_cv2_error_on_update_falls_back_to_the_last_box_instead_of_crashing() -> None:
+    tracker = MultiTracker(FakeTracker, TrackingConfig())
+    tracker.step(blank_frame(), [det(10)])
+    tracker.tracks[1].tracker = RaisingUpdateTracker()
+    result = tracker.step(blank_frame(), [det(12)])
+    assert tracker.tracks[1].pred_bbox == (10, 0, 10, 10)
+    assert result.matched == 1

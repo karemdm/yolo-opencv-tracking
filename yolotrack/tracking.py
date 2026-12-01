@@ -150,13 +150,16 @@ class MultiTracker:
         return None if refused else tracker
 
     def _predict(self, frame: np.ndarray) -> None:
-        """Update every tracker on the frame; a failed update keeps the last box.
+        """Update every tracker on the frame; a failed update (False or cv2.error) keeps the last box.
 
         Args:
             frame: The current frame.
         """
         for track in self.tracks.values():
-            ok, pred = track.tracker.update(frame)
+            try:
+                ok, pred = track.tracker.update(frame)
+            except cv2.error:
+                ok, pred = False, None
             pred = tuple(float(v) for v in pred) if ok else None
             track.pred_bbox = pred if pred is not None and is_valid_box(pred) else track.bbox
 

@@ -1,5 +1,6 @@
 """Person detection on top of an Ultralytics model (injected, so it can be faked)."""
 
+import math
 from typing import Any, NamedTuple, Optional
 
 import numpy as np
@@ -57,12 +58,15 @@ def detections_from_results(results: Any, width: int, height: int) -> list[Detec
         height: Frame height in pixels.
 
     Returns:
-        The detections whose clipped box is not empty.
+        The detections whose clipped box is not empty; rows with a non-finite coordinate
+        or confidence are skipped.
     """
     detections = []
     for result in results:
         for row in result.boxes.data.tolist():
             x1, y1, x2, y2, conf = row[:5]
+            if not all(math.isfinite(v) for v in (x1, y1, x2, y2, conf)):
+                continue
             box = clip_box(xyxy_to_xywh(x1, y1, x2, y2), width, height)
             if box is not None:
                 detections.append(Detection(box, float(conf)))
