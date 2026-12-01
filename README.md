@@ -29,7 +29,7 @@ flowchart TD
 ```
 
 1. **Detect**: YOLOv8 runs on the frame and keeps only the `person` class (COCO class 0), with confidence at least `--conf`. Boxes are rounded to whole pixels and clipped to the frame; empty boxes are dropped.
-2. **Predict**: every active OpenCV tracker is updated on the frame. If the update fails (or returns an empty box) the tracker's last known box is used.
+2. **Predict**: every active OpenCV tracker is updated on the frame. If the update fails (returns False, an empty box, or raises an OpenCV error) the tracker's last known box is used.
 3. **Associate**: every detection is scored (IoU) against every tracker prediction. A pair is a match when its IoU is above 0 and either reaches `--track_high_thresh`, or reaches `--track_low_thresh` and exceeds `--match_thresh` (in practice the larger of the two). Matches are taken greedily from the highest IoU down, so the result does not depend on the order of the detections and a tracker is never matched twice.
 4. **Update**: a matched tracker keeps its ID, its box becomes the detection box, and the OpenCV tracker is re-initialised on it (disable with `--no_reinit`). An unmatched detection starts a new tracker and ID if its confidence is at least `--new_track_thresh` and its box is at least 8 px wide and tall (`MIN_TRACK_SIZE`; OpenCV's MIL tracker hangs on boxes of a few pixels); otherwise it is ignored. If OpenCV refuses to initialise a tracker, the detection is ignored (new track) or the old tracker is kept (re-init).
 5. **Clean up**: a tracker that goes `--track_buffer` consecutive frames without a match is removed. IDs are never reused.
